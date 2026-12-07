@@ -1,5 +1,7 @@
 """Smoke tests against a mocked Strata server."""
 
+import json
+
 from homeassistant.components import conversation
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import Context, HomeAssistant
@@ -24,6 +26,13 @@ def _mock(aioclient_mock):
     aioclient_mock.get(f"{BASE}/health", json={"service": "strata", "model": "qwen"})
     aioclient_mock.get(f"{BASE}/v1/status", json=STATUS)
     aioclient_mock.get(f"{BASE}/metrics", json=METRICS)
+
+
+def _sse(*deltas: dict, finish: str = "stop") -> str:
+    """A streamed chat completion the way Strata writes it."""
+    chunks = [{"choices": [{"index": 0, "delta": delta, "finish_reason": None}]} for delta in deltas]
+    chunks.append({"choices": [{"index": 0, "delta": {}, "finish_reason": finish}]})
+    return ": keep-alive\n\n" + "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
 
 
 async def test_flow_and_entities(hass: HomeAssistant, aioclient_mock) -> None:
@@ -54,7 +63,13 @@ async def test_conversation(hass: HomeAssistant, aioclient_mock) -> None:
     _mock(aioclient_mock)
     aioclient_mock.post(
         f"{BASE}/v1/chat/completions",
-        json={"choices": [{"message": {"role": "assistant", "content": "<think>hm</think>Hello!"}}]},
+        text=_sse(
+            {"role": "assistant", "content": ""},
+            {"content": "<thi"},
+            {"content": "nk>hm</think>Hel"},
+            {"content": "lo!"},
+        ),
+        headers={"Content-Type": "text/event-stream"},
     )
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "10.0.0.5", CONF_PORT: 8080}, title="Strata (10.0.0.5)")
     entry.add_to_hass(hass)

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, AsyncIterable
 import json
-import re
 from typing import Any, Literal
 
 import probatio
@@ -30,8 +30,7 @@ from .const import (
     DOMAIN,
 )
 from .entity import StrataEntity
-
-_THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+from .stream import EmptyStreamError, assistant_deltas
 
 
 async def async_setup_entry(
@@ -85,6 +84,27 @@ def _messages(chat_log: conversation.ChatLog) -> list[dict[str, Any]]:
     return out
 
 
+async def _transform_stream(
+    chunks: AsyncIterable[dict[str, Any]],
+) -> AsyncGenerator[conversation.AssistantContentDeltaDict]:
+    """Turn Strata's chunks into the deltas the chat log takes."""
+    async for delta in assistant_deltas(chunks):
+        if "tool_calls" not in delta:
+            yield delta  # type: ignore[misc]
+            continue
+        yield {
+            "tool_calls": [
+                llm.ToolInput(
+                    tool_name=call["name"],
+                    tool_args=call["args"],
+                    # Without an id from the model, ToolInput makes a unique one.
+                    **({"id": call["id"]} if call["id"] else {}),
+                )
+                for call in delta["tool_calls"]
+            ]
+        }
+
+
 class StrataConversationEntity(
     conversation.ConversationEntity,
     conversation.AbstractConversationAgent,
@@ -93,6 +113,7 @@ class StrataConversationEntity(
     """Assist conversation agent that talks to the local Strata model."""
 
     _attr_name = None
+    _attr_supports_streaming = True
 
     def __init__(self, entry: StrataConfigEntry) -> None:
         super().__init__(entry, "conversation")
@@ -144,41 +165,22 @@ class StrataConversationEntity(
             options.get(CONF_MAX_TOOL_ITERATIONS, DEFAULT_MAX_TOOL_ITERATIONS)
         )
         for _ in range(max_iterations):
+            stream = client.chat_stream({**payload, "messages": _messages(chat_log)})
             try:
-                result = await client.chat({**payload, "messages": _messages(chat_log)})
+                # Adds the answer to the chat log while it arrives, runs the tool calls
+                # (if any) and appends their results.
+                async for _content in chat_log.async_add_delta_content_stream(
+                    self.entity_id, _transform_stream(stream)
+                ):
+                    pass
             except StrataError as err:
                 raise HomeAssistantError(f"Error talking to Strata: {err}") from err
-
-            try:
-                message = result["choices"][0]["message"]
-            except (KeyError, IndexError, TypeError) as err:
+            except EmptyStreamError as err:
                 raise HomeAssistantError("Unexpected response from Strata") from err
-
-            text = _THINK_RE.sub("", message.get("content") or "").strip()
-            tool_calls: list[llm.ToolInput] = []
-            for call in message.get("tool_calls") or []:
-                fn = call.get("function") or {}
-                raw = fn.get("arguments") or "{}"
-                try:
-                    args = json.loads(raw) if isinstance(raw, str) else dict(raw)
-                except (ValueError, TypeError):
-                    args = {}
-                tool_calls.append(
-                    llm.ToolInput(
-                        id=call.get("id") or f"call_{len(tool_calls)}",
-                        tool_name=fn.get("name", ""),
-                        tool_args=args,
-                    )
-                )
-
-            content = conversation.AssistantContent(
-                agent_id=self.entity_id,
-                content=text or None,
-                tool_calls=tool_calls or None,
-            )
-            # Runs the tool calls (if any) and appends their results to the chat log.
-            async for _ in chat_log.async_add_assistant_content(content):
-                pass
+            finally:
+                # Closes the connection if the answer was not read to its end, so
+                # Strata stops writing it.
+                await stream.aclose()
 
             if not chat_log.unresponded_tool_results:
                 break
