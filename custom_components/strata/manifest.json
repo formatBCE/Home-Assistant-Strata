@@ -1,13 +1,13 @@
 {
   "domain": "strata",
   "name": "Strata",
-  "codeowners": ["@tiandklerk"],
+  "codeowners": ["@tiandklerk", "@formatBCE"],
   "config_flow": true,
   "dependencies": ["conversation"],
   "documentation": "https://github.com/tiandklerk/Home-Assistant-Strata",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/tiandklerk/Home-Assistant-Strata/issues",
-  "requirements": ["voluptuous-openapi>=0.1.0"],
-  "version": "0.1.1"
+  "requirements": [],
+  "version": "0.1.2"
 }
