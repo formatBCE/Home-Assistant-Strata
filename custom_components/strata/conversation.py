@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any, Literal
 
-from voluptuous_openapi import convert
+import probatio
 
 from homeassistant.components import conversation
 from homeassistant.const import MATCH_ALL
@@ -46,7 +46,9 @@ def _format_tool(tool: llm.Tool, custom_serializer: Any) -> dict[str, Any]:
     spec: dict[str, Any] = {"name": tool.name}
     if tool.description:
         spec["description"] = tool.description
-    spec["parameters"] = convert(tool.parameters, custom_serializer=custom_serializer)
+    spec["parameters"] = probatio.to_openapi(
+        tool.parameters, custom_serializer=custom_serializer
+    )
     return {"type": "function", "function": spec}
 
 
