@@ -80,3 +80,22 @@ async def test_conversation(hass: HomeAssistant, aioclient_mock) -> None:
         agent_id="conversation.strata_10_0_0_5",
     )
     assert result.response.speech["plain"]["speech"] == "Hello!"
+
+
+async def test_ai_task(hass: HomeAssistant, aioclient_mock) -> None:
+    _mock(aioclient_mock)
+    aioclient_mock.post(
+        f"{BASE}/v1/chat/completions",
+        text=_sse({"role": "assistant", "content": ""}, {"content": "A quiet "}, {"content": "house."}),
+        headers={"Content-Type": "text/event-stream"},
+    )
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_HOST: "10.0.0.5", CONF_PORT: 8080}, title="Strata (10.0.0.5)")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.services.async_call(
+        "ai_task", "generate_data",
+        {"task_name": "summary", "entity_id": "ai_task.strata_10_0_0_5", "instructions": "Describe the house."},
+        blocking=True, return_response=True,
+    )
+    assert result["data"] == "A quiet house."
