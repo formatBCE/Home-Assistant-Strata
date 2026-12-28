@@ -5,8 +5,8 @@ import json
 import pytest
 
 from custom_components.strata.stream import (
-    EmptyStreamError,
     SSEDecoder,
+    StreamError,
     ThinkSplitter,
     ToolCallAssembler,
     assistant_deltas,
@@ -95,6 +95,23 @@ async def test_deltas_text_reasoning_and_tools() -> None:
     assert deltas[-1] == {"tool_calls": [{"id": "c1", "name": "HassTurnOn", "args": {"name": "kitchen"}}]}
 
 
-async def test_deltas_empty_stream() -> None:
-    with pytest.raises(EmptyStreamError):
-        await _run({"choices": [], "usage": {}})
+@pytest.mark.parametrize("arguments", ['{"name": "kit', '["kitchen"]'])
+def test_invalid_tool_arguments_raise(arguments: str) -> None:
+    calls = ToolCallAssembler()
+    calls.add([{"index": 0, "id": "c1", "function": {"name": "GetLiveContext", "arguments": ""}}])
+    calls.add([{"index": 1, "id": "c2", "function": {"name": "HassTurnOn", "arguments": arguments}}])
+    with pytest.raises(StreamError):
+        calls.finish("tool_calls")
+
+
+@pytest.mark.parametrize(
+    "delta",
+    [
+        None,
+        {"content": "The door is"},
+        {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "HassTurnOn", "arguments": "{}"}}]},
+    ],
+)
+async def test_deltas_stream_without_finish_reason_raises(delta: dict | None) -> None:
+    with pytest.raises(StreamError):
+        await _run({"choices": [], "usage": {}} if delta is None else _chunk(delta))

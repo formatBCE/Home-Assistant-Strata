@@ -13,8 +13,8 @@ _THINK_OPEN = "<think>"
 _THINK_CLOSE = "</think>"
 
 
-class EmptyStreamError(Exception):
-    """The stream ended without a single choice."""
+class StreamError(Exception):
+    """The streamed answer is cut off or malformed."""
 
 
 class SSEDecoder:
@@ -145,7 +145,8 @@ class ToolCallAssembler:
 
         Unless the turn ended with "tool_calls", the output may have stopped inside a
         call (for example at the token limit). Such a call has arguments that are not
-        JSON, and it is left out instead of being run with half of them.
+        JSON, and it is left out instead of being run with half of them. In a turn that
+        did end with "tool_calls", such arguments raise StreamError and no call is run.
         """
         complete = finish_reason == "tool_calls"
         calls: list[dict[str, Any]] = []
@@ -156,11 +157,11 @@ class ToolCallAssembler:
             try:
                 args = json.loads(call["arguments"] or ("{}" if complete else ""))
             except ValueError:
-                if not complete:
-                    continue
-                args = {}
+                args = None
             if not isinstance(args, dict):
-                args = {}
+                if complete:
+                    raise StreamError(f"invalid arguments for tool {call['name']}")
+                continue
             calls.append({"id": call["id"] or None, "name": call["name"], "args": args})
         self._calls = {}
         return calls
@@ -201,8 +202,9 @@ async def assistant_deltas(
         if isinstance(choice.get("finish_reason"), str):
             finish_reason = choice["finish_reason"]
 
-    if not opened:
-        raise EmptyStreamError("The stream had no answer in it")
+    if finish_reason is None:
+        # Strata ends every answer with a finish reason, so the connection was lost.
+        raise StreamError("the answer was cut off")
     for key, text in splitter.flush():
         yield {key: text}
     if tool_calls := calls.finish(finish_reason):

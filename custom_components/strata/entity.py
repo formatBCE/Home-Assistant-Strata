@@ -29,7 +29,7 @@ from .const import (
     DOMAIN,
     NAME,
 )
-from .stream import EmptyStreamError, assistant_deltas
+from .stream import StreamError, assistant_deltas
 
 
 class StrataEntity(CoordinatorEntity[StrataCoordinator]):
@@ -205,8 +205,8 @@ class StrataLLMEntity(StrataEntity):
                     pass
             except StrataError as err:
                 raise HomeAssistantError(f"Error talking to Strata: {err}") from err
-            except EmptyStreamError as err:
-                raise HomeAssistantError("Unexpected response from Strata") from err
+            except StreamError as err:
+                raise HomeAssistantError(f"Unexpected response from Strata: {err}") from err
             finally:
                 # Closes the connection if the answer was not read to its end, so
                 # Strata stops writing it.
