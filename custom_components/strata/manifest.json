@@ -1,7 +1,7 @@
 {
   "domain": "strata",
   "name": "Strata",
-  "codeowners": ["@tiandeklerk", "@formatBCE"],
+  "codeowners": ["@tiandeklerk"],
   "config_flow": true,
   "dependencies": ["conversation"],
   "documentation": "https://github.com/tiandeklerk/Home-Assistant-Strata",
