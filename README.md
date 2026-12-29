@@ -15,7 +15,7 @@ Everything stays on your network.
 
 ## Install
 
-1. HACS → ⋮ → **Custom repositories** → add `https://github.com/tiandklerk/Home-Assistant-Strata`, type **Integration**.
+1. HACS → ⋮ → **Custom repositories** → add `https://github.com/tiandeklerk/Home-Assistant-Strata`, type **Integration**.
 2. Install **Strata**, restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Strata**.
 
