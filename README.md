@@ -4,6 +4,8 @@ A [HACS](https://hacs.xyz) custom integration for [Strata](https://github.com/Ni
 runs a large model on your own gaming PC.
 
 - **Assist conversation agent**: use Strata as the brain of your voice assistant, optionally with control of your devices.
+- **AI Task entity**: have the model generate text or structured data in automations and scripts
+  (`ai_task.generate_data`), with pictures as attachments when the loaded model can read them.
 - **Status sensors**: state (idle / reading / writing / unloaded), answer and prompt speed, requests, queue, GPU load,
   temperature, power, VRAM and RAM use, uptime, context size.
 - **Model loaded / busy** binary sensors.
